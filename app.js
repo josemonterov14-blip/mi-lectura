@@ -1,10 +1,14 @@
 import * as pdfjs from "./pdfjs/pdf.min.js";
 import * as almacen from "./almacen.js";
 import { parrafos } from "./texto.js";
+import { leerSeleccion, dibujar, tocado } from "./subrayados.js";
 
 const $ = (id) => document.getElementById(id);
 const ruta = (r) => new URL(r, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = ruta("pdfjs/pdf.worker.min.js");
+
+const nuevoId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 const abrirPdf = (datos) => pdfjs.getDocument({
   data: datos,
@@ -69,6 +73,14 @@ async function pintarBiblioteca() {
     quitar.onclick = () => pedirBorrado(libro);
     pie.append(pagina, quitar);
     li.append(boton, pie);
+    const total = libro.subrayados?.length;
+    if (total) {
+      const ver = document.createElement("button");
+      ver.className = "verLibro";
+      ver.textContent = total === 1 ? "1 subrayado" : `${total} subrayados`;
+      ver.onclick = () => abrirApartado(libro);
+      li.append(ver);
+    }
     return li;
   }));
 }
@@ -94,7 +106,7 @@ async function importar(archivo, existentes) {
   try {
     const doc = await tarea.promise;
     const libro = {
-      id: Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join(""),
+      id: nuevoId(),
       titulo: archivo.name.replace(/\.pdf$/i, "").replace(/_/g, " "),
       archivo: archivo.name,
       peso: archivo.size,
@@ -142,7 +154,7 @@ $("archivos").onchange = async (ev) => {
 
 function pedirBorrado(libro) {
   const d = $("borrar");
-  $("borrarTexto").textContent = `«${libro.titulo}» se quitará de la app junto con tus marcadores. El archivo original de tu teléfono no se toca.`;
+  $("borrarTexto").textContent = `«${libro.titulo}» se quitará de la app junto con tus marcadores y subrayados. El archivo original de tu teléfono no se toca.`;
   d.returnValue = "no";
   d.onclose = async () => {
     if (d.returnValue !== "si") return;
@@ -164,7 +176,7 @@ async function abrirLibro(libro) {
   $("titulo").textContent = libro.titulo;
   $("control").max = libro.paginas;
   $("lienzo").width = $("lienzo").height = 0;
-  $("texto").replaceChildren();
+  for (const id of ["contenido", "marcasTexto", "marcasHoja", "capaTexto"]) $(id).replaceChildren();
   $("lector").classList.remove("inmersivo");
   $("biblioteca").hidden = true;
   $("lector").hidden = false;
@@ -193,6 +205,8 @@ function cerrarLibro() {
   sesion.tarea?.destroy();
   sesion = null;
   $("panel").close();
+  $("apartado").close();
+  cerrarAccion();
   $("lector").hidden = true;
   $("biblioteca").hidden = false;
   pintarBiblioteca();
@@ -206,6 +220,7 @@ async function irA(n) {
   libro.pagina = Math.min(Math.max(1, n), libro.paginas);
   almacen.guardar(libro).catch(console.error);
   actualizarBarras();
+  cerrarAccion();
   $("visor").scrollTo(0, 0);
   await mostrar();
 }
@@ -241,7 +256,8 @@ async function mostrar() {
     p.textContent = "No se pudo mostrar esta página.";
     $("hoja").hidden = true;
     $("texto").hidden = false;
-    $("texto").replaceChildren(p);
+    $("marcasTexto").replaceChildren();
+    $("contenido").replaceChildren(p);
   }
 }
 
@@ -265,6 +281,25 @@ async function mostrarPagina(pagina, mio, zoom) {
   const viejo = $("lienzo");
   viejo.replaceWith(nuevo);
   viejo.width = viejo.height = 0;
+  $("marcasHoja").replaceChildren();
+  $("capaTexto").replaceChildren();
+  await ponerCapaTexto(pagina, mio, ajuste * zoom, ancho);
+}
+
+// Texto invisible sobre la página, para poder seleccionarlo y subrayarlo.
+async function ponerCapaTexto(pagina, mio, escala, ancho) {
+  const contenido = await pagina.getTextContent();
+  if (mio !== turno) return;
+  const viewport = pagina.getViewport({ scale: escala });
+  const { pageWidth, pageHeight } = viewport.rawDims;
+  const capa = document.createElement("div");
+  capa.className = "textLayer";
+  capa.style.setProperty("--total-scale-factor", ancho / (viewport.rotation % 180 ? pageHeight : pageWidth));
+  await new pdfjs.TextLayer({ textContentSource: contenido, container: capa, viewport }).render();
+  if (mio !== turno) return;
+  capa.id = "capaTexto";
+  $("capaTexto").replaceWith(capa);
+  pintarMarcas();
 }
 
 async function mostrarTexto(pagina, mio) {
@@ -282,7 +317,8 @@ async function mostrarTexto(pagina, mio) {
     p.textContent = "Esta página no tiene texto; puede ser una imagen o un escaneo. Cambia a «Página original» en los ajustes para verla.";
     nodos.push(p);
   }
-  $("texto").replaceChildren(...nodos);
+  $("contenido").replaceChildren(...nodos);
+  pintarMarcas();
 }
 
 const pasar = (d) => {
@@ -301,8 +337,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* Toques: orillas pasan página, centro oculta las barras. */
+let habiaSeleccion = false; // el toque que suelta una selección no debe pasar la página
+$("visor").addEventListener("pointerdown", () => { habiaSeleccion = !getSelection().isCollapsed || !$("accion").hidden; });
 $("visor").onclick = (e) => {
-  if (!getSelection().isCollapsed) return;
+  if (!sesion || !getSelection().isCollapsed) return;
+  const id = tocado(capaActual().marcas, e.clientX, e.clientY);
+  if (id) return editarMarca(id);
+  if (habiaSeleccion) return cerrarAccion();
   const x = e.clientX / window.innerWidth;
   if (x < 0.22) pasar(-1);
   else if (x > 0.78) pasar(1);
@@ -357,6 +398,134 @@ async function cambiarZoom(z) {
   pintarTamano();
 }
 
+/* ---------- Subrayados ---------- */
+const capaActual = () => prefs.modo === "texto"
+  ? { raiz: $("contenido"), marcas: $("marcasTexto") }
+  : { raiz: $("capaTexto"), marcas: $("marcasHoja") };
+
+function pintarMarcas() {
+  if (!sesion) return;
+  const { raiz, marcas } = capaActual();
+  const { subrayados = [], pagina } = sesion.libro;
+  dibujar(raiz, marcas, subrayados.filter((s) => s.pagina === pagina));
+}
+
+let accion = null; // { nuevo } al seleccionar texto, { id } al tocar una marca
+let cierre;
+function abrirAccion(a) {
+  clearTimeout(cierre);
+  accion = a;
+  const actual = sesion.libro.subrayados?.find((s) => s.id === a.id);
+  for (const b of $("accion").querySelectorAll("[data-tipo]")) {
+    b.setAttribute("aria-pressed", b.dataset.tipo === actual?.tipo);
+  }
+  $("quitarMarca").hidden = !actual;
+  $("accion").hidden = false;
+}
+function cerrarAccion() {
+  clearTimeout(cierre);
+  accion = null;
+  $("accion").hidden = true;
+}
+const editarMarca = (id) => abrirAccion({ id });
+
+let pausa;
+document.addEventListener("selectionchange", () => {
+  clearTimeout(pausa);
+  if (!sesion) return;
+  if (getSelection().isCollapsed) {
+    // Al tocar un botón, el iPhone suelta la selección antes de avisar del toque.
+    if (accion?.nuevo) { clearTimeout(cierre); cierre = setTimeout(cerrarAccion, 600); }
+    return;
+  }
+  pausa = setTimeout(() => {
+    const nuevo = sesion && leerSeleccion(capaActual().raiz);
+    if (nuevo) abrirAccion({ nuevo });
+  }, 200);
+});
+
+function guardarSubrayados(libro, lista) {
+  libro.subrayados = lista.sort((a, b) => a.pagina - b.pagina || a.pos - b.pos);
+  return almacen.guardar(libro).catch((e) => {
+    console.error(e);
+    alert("No se pudo guardar el cambio en tus subrayados.");
+  });
+}
+
+$("accion").addEventListener("pointerdown", () => clearTimeout(cierre));
+$("accion").onclick = (e) => {
+  const boton = e.target.closest("button");
+  if (!boton || !accion || !sesion) return;
+  const { libro } = sesion;
+  let lista = [...(libro.subrayados ?? [])];
+  const { id, nuevo } = accion;
+  const existente = lista.find((s) => id ? s.id === id
+    : s.pagina === libro.pagina && s.clave === nuevo.clave && s.n === nuevo.n);
+  if (boton.id === "quitarMarca") lista = lista.filter((s) => s !== existente);
+  else if (existente) existente.tipo = boton.dataset.tipo;
+  else lista.push({ ...nuevo, id: nuevoId(), pagina: libro.pagina, tipo: boton.dataset.tipo });
+  guardarSubrayados(libro, lista);
+  getSelection().removeAllRanges();
+  cerrarAccion();
+  pintarMarcas();
+};
+
+/* Apartado con todo lo subrayado de un libro. */
+let libroApartado = null;
+function abrirApartado(libro) {
+  libroApartado = libro;
+  $("apartadoLibro").textContent = libro.titulo;
+  document.querySelector("input[name=filtro][value=\"\"]").checked = true;
+  pintarApartado();
+  $("apartado").showModal();
+  $("listaSubrayados").scrollTop = 0;
+}
+
+function pintarApartado() {
+  const libro = libroApartado, todos = libro.subrayados ?? [];
+  const cuantos = (tipo) => todos.filter((s) => s.tipo === tipo).length;
+  $("filtroTodos").textContent = `Todo (${todos.length})`;
+  $("filtroFrases").textContent = `Frases (${cuantos("frase")})`;
+  $("filtroPalabras").textContent = `Palabras (${cuantos("palabra")})`;
+  const filtro = document.querySelector("input[name=filtro]:checked").value;
+  const nodos = todos.filter((s) => !filtro || s.tipo === filtro).map((s) => {
+    const li = document.createElement("li");
+    const ir = document.createElement("button");
+    ir.className = "ir " + s.tipo;
+    const texto = document.createElement("span");
+    texto.textContent = s.texto;
+    const pie = document.createElement("small");
+    pie.textContent = `${s.tipo === "frase" ? "Frase importante" : "Palabra nueva"}, página ${s.pagina}`;
+    ir.append(texto, pie);
+    ir.onclick = () => {
+      $("apartado").close();
+      if (sesion) irA(s.pagina);
+      else { libro.pagina = s.pagina; abrirLibro(libro); }
+    };
+    const quitar = document.createElement("button");
+    quitar.className = "quitar";
+    quitar.textContent = "Quitar";
+    quitar.setAttribute("aria-label", `Quitar subrayado: ${s.texto.slice(0, 60)}`);
+    quitar.onclick = async () => {
+      await guardarSubrayados(libro, libro.subrayados.filter((x) => x !== s));
+      pintarApartado();
+      if (sesion) pintarMarcas();
+      else pintarBiblioteca();
+    };
+    li.append(ir, quitar);
+    return li;
+  });
+  if (!nodos.length) {
+    const li = document.createElement("li");
+    li.className = "nota";
+    li.textContent = "Nada por aquí todavía. Mientras lees, mantén presionada una palabra, ajusta la selección y elige «Frase importante» o «Palabra nueva».";
+    nodos.push(li);
+  }
+  $("listaSubrayados").replaceChildren(...nodos);
+}
+$("apartado").addEventListener("change", pintarApartado);
+$("verSubrayados").onclick = () => abrirApartado(sesion.libro);
+
 /* ---------- Marcadores y ajustes ---------- */
 $("marcar").onclick = () => {
   const { libro } = sesion;
@@ -401,13 +570,14 @@ $("panel").onclick = (e) => { if (e.target === $("panel") && e.clientY < $("pane
 $("panel").addEventListener("change", (e) => {
   prefs[e.target.name] = e.target.value;
   aplicarPrefs();
-  if (e.target.name === "modo") { $("visor").scrollTo(0, 0); mostrar(); pintarTamano(); }
+  if (e.target.name === "modo") { cerrarAccion(); $("visor").scrollTo(0, 0); mostrar(); pintarTamano(); }
 });
 function ajustarTamano(d) {
   if (prefs.modo === "texto") {
     prefs.letra = Math.min(36, Math.max(13, prefs.letra + d * 2));
     aplicarPrefs();
     pintarTamano();
+    pintarMarcas();
   } else cambiarZoom(sesion.zoom + d * 0.25);
 }
 $("menos").onclick = () => ajustarTamano(-1);
@@ -419,10 +589,18 @@ window.addEventListener("resize", () => {
   if (window.innerWidth === anchoPrevio) return;
   anchoPrevio = window.innerWidth;
   clearTimeout(espera);
-  espera = setTimeout(() => { if (sesion && prefs.modo === "pagina") mostrar(); }, 150);
+  espera = setTimeout(() => { if (sesion) prefs.modo === "pagina" ? mostrar() : pintarMarcas(); }, 150);
 });
 
 /* ---------- Inicio ---------- */
 if (history.state?.lector) history.replaceState(null, "");
 pintarBiblioteca().catch((e) => avisar("No se pudo abrir la biblioteca: " + e.message));
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.error);
+if ("serviceWorker" in navigator) {
+  // Al llegar una versión nueva, recarga sola si no hay un libro abierto ni una carga en curso.
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!sesion && !$("agregar").disabled) location.reload();
+    });
+  }
+  navigator.serviceWorker.register("sw.js").catch(console.error);
+}

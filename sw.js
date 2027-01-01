@@ -1,9 +1,9 @@
 // Permite usar la app sin internet. Sube VERSION cada vez que cambie algún archivo.
 importScripts("motor-archivos.js");
 const PREFIJO = "mi-lectura-";
-const VERSION = PREFIJO + "3";
+const VERSION = PREFIJO + "5";
 const PROPIOS = [
-  "./", "index.html", "estilos.css", "app.js", "almacen.js", "texto.js",
+  "./", "index.html", "estilos.css", "app.js", "almacen.js", "texto.js", "subrayados.js",
   "manifest.webmanifest", "iconos/icono-180.png", "iconos/icono-192.png", "iconos/icono-512.png",
 ];
 

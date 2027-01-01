@@ -61,12 +61,12 @@ progress::-moz-progress-bar { background: var(--marca); }
 #lector { position: fixed; inset: 0; background: var(--fondo); }
 #visor { position: absolute; inset: 0; overflow: auto; display: flex; touch-action: pan-y; overscroll-behavior: contain; }
 #visor.ampliado { touch-action: pan-x pan-y; }
-#hoja { margin: auto; flex: none; transform-origin: center; }
+#hoja { position: relative; margin: auto; flex: none; transform-origin: center; }
 #lienzo { display: block; background: #fff; }
 :root[data-tema="sepia"] #lienzo { filter: sepia(.45) brightness(.95); }
 :root[data-tema="oscuro"] #lienzo { filter: invert(.9) hue-rotate(180deg); }
 #texto {
-  width: 100%; max-width: 68ch; margin: 0 auto; flex: none; min-height: 100%; height: max-content;
+  position: relative; width: 100%; max-width: 68ch; margin: 0 auto; flex: none; min-height: 100%; height: max-content;
   padding: calc(76px + env(safe-area-inset-top)) 22px calc(96px + env(safe-area-inset-bottom));
   background: var(--papel); line-height: 1.6; overflow-wrap: anywhere;
 }
@@ -88,6 +88,56 @@ progress::-moz-progress-bar { background: var(--marca); }
 #marcar[aria-pressed="true"] svg { fill: currentColor; }
 #control { flex: 1; min-width: 0; height: 44px; accent-color: var(--marca); }
 #numero { flex: none; min-width: 64px; text-align: center; font-size: .875rem; font-variant-numeric: tabular-nums; }
+
+/* Subrayados */
+:root { --frase: rgb(255 200 40 / .42); --palabra: rgb(60 160 235 / .32); --palabra-linea: #1f78b8; }
+:root[data-tema="oscuro"] { --frase: rgb(255 200 40 / .32); --palabra: rgb(90 180 250 / .3); --palabra-linea: #7cc0f5; }
+.marcas { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+:root[data-tema="oscuro"] .marcas { mix-blend-mode: screen; }
+.marca { position: absolute; border-radius: 2px; background: var(--frase); }
+.marca.palabra { background: var(--palabra); border-bottom: 2px solid var(--palabra-linea); }
+.barra, dialog button { -webkit-user-select: none; user-select: none; }
+#accion { z-index: 3; gap: 8px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+.inmersivo #accion { transform: none; visibility: visible; }
+#accion button { flex: 1 1 auto; padding: 0 8px; font-size: .9375rem; }
+#accion .frase { background: linear-gradient(var(--frase), var(--frase)), var(--tarjeta); }
+#accion .palabra { background: linear-gradient(var(--palabra), var(--palabra)), var(--tarjeta); }
+#accion [aria-pressed="true"] { border: 2px solid var(--tinta); font-weight: 600; }
+.verLibro { width: 100%; margin-top: 4px; font-size: .875rem; }
+
+#apartado { width: 100%; max-width: 640px; height: 100%; max-height: 100%; border-radius: 0; padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
+#apartado[open] { display: flex; flex-direction: column; gap: 12px; }
+.apartadoCabecera { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.apartadoCabecera > div { min-width: 0; }
+.apartadoCabecera h2 { font-size: 1.25rem; }
+#apartadoLibro { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; }
+.nota { color: var(--suave); }
+.filtro span { font-size: .875rem; }
+#listaSubrayados { list-style: none; margin: 0; padding: 0 0 calc(24px + env(safe-area-inset-bottom)); flex: 1; min-height: 0; overflow: auto; }
+#listaSubrayados li { display: flex; align-items: flex-start; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--linea); }
+#listaSubrayados .ir { flex: 1; min-width: 0; border: 0; background: none; padding: 2px 0; text-align: left; overflow-wrap: anywhere; }
+#listaSubrayados .ir span { background: var(--frase); border-radius: 2px; }
+#listaSubrayados .ir.palabra span { background: var(--palabra); border-bottom: 2px solid var(--palabra-linea); }
+#listaSubrayados small { display: block; margin-top: 4px; color: var(--suave); font-size: .875rem; }
+#listaSubrayados .quitar { flex: none; border: 0; background: none; padding: 0 4px; color: var(--suave); font-size: .875rem; text-decoration: underline; }
+
+/* Capa de texto de PDF.js: texto invisible y seleccionable sobre la página */
+.textLayer {
+  position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; transform-origin: 0 0;
+  -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none;
+  --scale-round-x: 1px; --scale-round-y: 1px; --min-font-size: 1;
+}
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0; --scale-x: 1; --rotate: 0deg; z-index: 1;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(calc(1 / var(--min-font-size)));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgb(60 140 220 / .35); }
+.textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
 
 /* Paneles */
 dialog {

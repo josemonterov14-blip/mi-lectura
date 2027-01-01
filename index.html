@@ -37,13 +37,16 @@
     <button id="marcar" class="icono" aria-label="Marcar esta página" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg>
     </button>
+    <button id="verSubrayados" class="icono" aria-label="Ver subrayados">
+      <svg viewBox="0 0 24 24"><path d="M14 4l6 6-8 8H6v-6zM4 21h16"/></svg>
+    </button>
     <button id="ajustes" class="icono" aria-label="Ajustes y marcadores">
       <svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
     </button>
   </header>
   <div id="visor" tabindex="0">
-    <div id="hoja"><canvas id="lienzo"></canvas></div>
-    <article id="texto" hidden></article>
+    <div id="hoja"><canvas id="lienzo"></canvas><div id="marcasHoja" class="marcas"></div><div id="capaTexto" class="textLayer"></div></div>
+    <article id="texto" hidden><div id="contenido"></div><div id="marcasTexto" class="marcas"></div></article>
   </div>
   <footer class="barra abajo">
     <button id="anterior" class="icono" aria-label="Página anterior">
@@ -55,6 +58,11 @@
       <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
     </button>
   </footer>
+  <div id="accion" class="barra abajo" role="toolbar" aria-label="Subrayar" hidden>
+    <button data-tipo="frase" class="frase">Frase importante</button>
+    <button data-tipo="palabra" class="palabra">Palabra nueva</button>
+    <button id="quitarMarca">Quitar</button>
+  </div>
 </section>
 
 <dialog id="panel" aria-label="Ajustes de lectura">
@@ -82,6 +90,22 @@
   <h3>Marcadores</h3>
   <ul id="marcadores" class="marcadores"></ul>
   <form method="dialog"><button class="principal ancho">Cerrar</button></form>
+</dialog>
+
+<dialog id="apartado" aria-labelledby="apartadoTitulo">
+  <div class="apartadoCabecera">
+    <div>
+      <h2 id="apartadoTitulo">Mis subrayados</h2>
+      <p id="apartadoLibro" class="nota"></p>
+    </div>
+    <form method="dialog"><button>Cerrar</button></form>
+  </div>
+  <div class="opciones filtro" role="group" aria-label="Mostrar">
+    <label><input type="radio" name="filtro" value="" checked><span id="filtroTodos"></span></label>
+    <label><input type="radio" name="filtro" value="frase"><span id="filtroFrases"></span></label>
+    <label><input type="radio" name="filtro" value="palabra"><span id="filtroPalabras"></span></label>
+  </div>
+  <ul id="listaSubrayados"></ul>
 </dialog>
 
 <dialog id="borrar" aria-labelledby="borrarTitulo">
