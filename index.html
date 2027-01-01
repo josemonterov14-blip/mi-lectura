@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#0f4c52">
+<meta name="description" content="Lee tus PDF en el teléfono, también sin internet.">
+<title>Mi Lectura</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+<main id="biblioteca">
+  <header class="cabecera">
+    <h1>Mi Lectura</h1>
+    <button id="agregar" class="principal">Agregar PDF</button>
+    <input id="archivos" type="file" accept="application/pdf,.pdf" multiple hidden>
+  </header>
+  <p id="estado" class="estado" role="status" hidden></p>
+  <section id="vacio" class="vacio" hidden>
+    <h2>Aún no hay libros</h2>
+    <p>Toca «Agregar PDF» y elige uno o varios archivos de tu teléfono. Se guardan aquí y se pueden leer sin internet.</p>
+  </section>
+  <ul id="lista" class="lista"></ul>
+</main>
+
+<section id="lector" hidden>
+  <header class="barra arriba">
+    <button id="volver" class="icono" aria-label="Volver a la biblioteca">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 id="titulo"></h2>
+    <button id="marcar" class="icono" aria-label="Marcar esta página" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg>
+    </button>
+    <button id="ajustes" class="icono" aria-label="Ajustes y marcadores">
+      <svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
+    </button>
+  </header>
+  <div id="visor" tabindex="0">
+    <div id="hoja"><canvas id="lienzo"></canvas></div>
+    <article id="texto" hidden></article>
+  </div>
+  <footer class="barra abajo">
+    <button id="anterior" class="icono" aria-label="Página anterior">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <input id="control" type="range" min="1" value="1" aria-label="Ir a la página">
+    <output id="numero"></output>
+    <button id="siguiente" class="icono" aria-label="Página siguiente">
+      <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+  </footer>
+</section>
+
+<dialog id="panel" aria-label="Ajustes de lectura">
+  <fieldset>
+    <legend>Vista</legend>
+    <div class="opciones">
+      <label><input type="radio" name="modo" value="pagina"><span>Página original</span></label>
+      <label><input type="radio" name="modo" value="texto"><span>Solo texto</span></label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Color</legend>
+    <div class="opciones">
+      <label><input type="radio" name="tema" value="claro"><span>Claro</span></label>
+      <label><input type="radio" name="tema" value="sepia"><span>Sepia</span></label>
+      <label><input type="radio" name="tema" value="oscuro"><span>Oscuro</span></label>
+    </div>
+  </fieldset>
+  <div class="tamano">
+    <span id="tamanoNombre">Zoom</span>
+    <button id="menos" aria-label="Reducir">−</button>
+    <output id="tamanoValor"></output>
+    <button id="mas" aria-label="Aumentar">+</button>
+  </div>
+  <h3>Marcadores</h3>
+  <ul id="marcadores" class="marcadores"></ul>
+  <form method="dialog"><button class="principal ancho">Cerrar</button></form>
+</dialog>
+
+<dialog id="borrar" aria-labelledby="borrarTitulo">
+  <h3 id="borrarTitulo">¿Quitar este libro?</h3>
+  <p id="borrarTexto"></p>
+  <form method="dialog" class="acciones">
+    <button value="no">Cancelar</button>
+    <button value="si" class="peligro">Quitar</button>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
